@@ -1,16 +1,23 @@
 /**
  * In-page API for the headless QA harness (tools/qa.mjs).
- * Everything the harness needs to pose the camera and know the app is alive.
+ * Everything the harness needs to pose the camera, read layout stats and
+ * know the app is alive.
  */
+
+export interface CameraPose {
+  pos: readonly [number, number, number]
+  target: readonly [number, number, number]
+}
 
 export interface UlitsaQA {
   ready: boolean
   seed: number
   frameCount: () => number
-  setCamera: (
-    pos: readonly [number, number, number],
-    target: readonly [number, number, number],
-  ) => void
+  setCamera: (pos: readonly [number, number, number], target: readonly [number, number, number]) => void
+  /** composed views; QA screenshots each of these */
+  bookmarks: Record<string, CameraPose>
+  /** layout invariants for assertions */
+  stats: Record<string, number>
 }
 
 declare global {

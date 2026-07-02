@@ -89,6 +89,32 @@ async function shoot(page, name) {
   return PNG.sync.read(buf)
 }
 
+async function poseBookmark(page, name) {
+  const ok = await page.evaluate((n) => {
+    const b = window.__ulitsa?.bookmarks[n]
+    if (!b) return false
+    window.__ulitsa.setCamera(b.pos, b.target)
+    return true
+  }, name)
+  if (!ok) throw new Error(`bookmark ${name} missing`)
+  // let a couple of frames render with the new pose
+  const f0 = await page.evaluate(() => window.__ulitsa.frameCount())
+  await page.waitForFunction((f) => window.__ulitsa.frameCount() > f + 2, f0, { timeout: 5000 })
+}
+
+function checkPixelRules(label, a) {
+  console.log(
+    `  stats: meanLuma=${a.meanLuma.toFixed(1)} range=[${a.lumaMin.toFixed(0)},${a.lumaMax.toFixed(0)}] ` +
+      `meanSat=${a.meanSat.toFixed(3)} crushed=${(a.crushedFrac * 100).toFixed(3)}% blown=${(a.blownFrac * 100).toFixed(3)}%`,
+  )
+  check(`${label}: no crushed blacks`, a.crushedFrac <= LIMITS.crushedFrac, `${(a.crushedFrac * 100).toFixed(3)}% ≤ ${LIMITS.crushedFrac * 100}%`)
+  check(`${label}: no blown highlights`, a.blownFrac <= LIMITS.blownFrac, `${(a.blownFrac * 100).toFixed(3)}% ≤ ${LIMITS.blownFrac * 100}%`)
+  check(`${label}: muted palette`, a.meanSat <= LIMITS.meanSat, `${a.meanSat.toFixed(3)} ≤ ${LIMITS.meanSat}`)
+  check(`${label}: few vivid pixels`, a.satHighFrac <= LIMITS.satHighFrac, `${(a.satHighFrac * 100).toFixed(2)}% ≤ ${LIMITS.satHighFrac * 100}%`)
+  check(`${label}: not a dark void`, a.meanLuma >= LIMITS.minMeanLuma, `meanLuma ${a.meanLuma.toFixed(1)} ≥ ${LIMITS.minMeanLuma}`)
+  check(`${label}: not a bright void`, a.meanLuma <= LIMITS.maxMeanLuma, `meanLuma ${a.meanLuma.toFixed(1)} ≤ ${LIMITS.maxMeanLuma}`)
+}
+
 async function main() {
   console.log('ULITSA QA — starting preview server…')
   const server = startPreview()
@@ -96,38 +122,47 @@ async function main() {
     await waitForServer(BASE)
     const browser = await chromium.launch()
     try {
-      // ---- boot + pixel rules ----
-      console.log('\nBoot & pixel rules (seed=1979, frozen time):')
+      // ---- boot + layout invariants + pixel rules per bookmark ----
+      console.log('\nBoot (seed=1979, frozen time):')
       const { page, errors } = await bootPage(browser, 'seed=1979&freeze=10')
       check('no page errors', errors.length === 0, errors.length ? errors.join(' | ') : 'console clean')
 
-      const png = await shoot(page, 'boot-seed1979')
-      const a = analyze(png)
-      console.log(
-        `  stats: meanLuma=${a.meanLuma.toFixed(1)} range=[${a.lumaMin.toFixed(0)},${a.lumaMax.toFixed(0)}] ` +
-          `meanSat=${a.meanSat.toFixed(3)} crushed=${(a.crushedFrac * 100).toFixed(3)}% blown=${(a.blownFrac * 100).toFixed(3)}%`,
-      )
-      check('no crushed blacks', a.crushedFrac <= LIMITS.crushedFrac, `${(a.crushedFrac * 100).toFixed(3)}% ≤ ${LIMITS.crushedFrac * 100}%`)
-      check('no blown highlights', a.blownFrac <= LIMITS.blownFrac, `${(a.blownFrac * 100).toFixed(3)}% ≤ ${LIMITS.blownFrac * 100}%`)
-      check('muted palette (mean sat)', a.meanSat <= LIMITS.meanSat, `${a.meanSat.toFixed(3)} ≤ ${LIMITS.meanSat}`)
-      check('few vivid pixels', a.satHighFrac <= LIMITS.satHighFrac, `${(a.satHighFrac * 100).toFixed(2)}% ≤ ${LIMITS.satHighFrac * 100}%`)
-      check('not a dark void', a.meanLuma >= LIMITS.minMeanLuma, `meanLuma ${a.meanLuma.toFixed(1)} ≥ ${LIMITS.minMeanLuma}`)
-      check('not a bright void', a.meanLuma <= LIMITS.maxMeanLuma, `meanLuma ${a.meanLuma.toFixed(1)} ≤ ${LIMITS.maxMeanLuma}`)
+      const stats = await page.evaluate(() => window.__ulitsa.stats)
+      console.log('  layout stats:', JSON.stringify(stats))
+      check('town extent ≥ 300 m', stats.extent * 2 >= 300, `${stats.extent * 2} m`)
+      check('has Lenin street', stats.hasLenin === 1, `hasLenin=${stats.hasLenin}`)
+      check('has central square', stats.hasSquare === 1, `hasSquare=${stats.hasSquare}`)
+      check('enough roads', stats.roads >= 6, `${stats.roads} roads`)
+      check('enough lots', stats.lots >= 40, `${stats.lots} lots`)
+
+      const shotsByBookmark = {}
+      for (const bm of ['lenin', 'square', 'overhead']) {
+        console.log(`\nBookmark "${bm}" (seed=1979):`)
+        await poseBookmark(page, bm)
+        const png = await shoot(page, `bm-${bm}-seed1979`)
+        shotsByBookmark[bm] = png
+        checkPixelRules(bm, analyze(png))
+      }
       await page.close()
 
       // ---- same-seed determinism: fresh page, identical pixels ----
       console.log('\nDeterminism (two fresh loads of seed=1979, frozen time):')
       const { page: p2 } = await bootPage(browser, 'seed=1979&freeze=10')
-      const png2 = await shoot(p2, 'boot-seed1979-run2')
-      const d = diffCount(png, png2, 0)
+      await poseBookmark(p2, 'lenin')
+      const pngB = await shoot(p2, 'bm-lenin-seed1979-run2')
+      const d = diffCount(shotsByBookmark['lenin'], pngB, 0)
       check('same seed → identical frame', d === 0, `${d} differing pixels`)
       await p2.close()
 
-      // ---- different seed boots fine (visual divergence asserted from Phase 2 on) ----
-      console.log('\nSecond seed boots (seed=42):')
+      // ---- different seed → different town ----
+      console.log('\nSeed divergence (seed=42):')
       const { page: p3, errors: e3 } = await bootPage(browser, 'seed=42&freeze=10')
       check('seed=42 boots clean', e3.length === 0, e3.length ? e3.join(' | ') : 'console clean')
-      await shoot(p3, 'boot-seed42')
+      await poseBookmark(p3, 'overhead')
+      const png42 = await shoot(p3, 'bm-overhead-seed42')
+      const totalPx = png42.width * png42.height
+      const dd = diffCount(shotsByBookmark['overhead'], png42, 8)
+      check('different seed → different town', dd / totalPx > 0.05, `${((dd / totalPx) * 100).toFixed(1)}% pixels differ (need >5%)`)
       await p3.close()
     } finally {
       await browser.close()

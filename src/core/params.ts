@@ -10,6 +10,8 @@ export interface UlitsaParams {
    * advances. Used by the QA harness for deterministic screenshots.
    */
   readonly freezeTime: number | null
+  /** ?debug=1 — lot outlines, road centerlines. */
+  readonly debug: boolean
 }
 
 export function readParams(search: string = window.location.search): UlitsaParams {
@@ -36,5 +38,7 @@ export function readParams(search: string = window.location.search): UlitsaParam
     freezeTime = Number.isFinite(n) ? n : 0
   }
 
-  return { seed, timeOfDay, freezeTime }
+  const debug = q.get('debug') === '1'
+
+  return { seed, timeOfDay, freezeTime, debug }
 }

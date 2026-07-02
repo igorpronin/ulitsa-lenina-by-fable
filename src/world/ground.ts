@@ -27,6 +27,7 @@ export function makeGround(rand: Rand): THREE.Mesh {
 
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true })
   const mesh = new THREE.Mesh(geo, mat)
+  mesh.position.y = -0.03 // below the town surfaces
   mesh.receiveShadow = true
   return mesh
 }

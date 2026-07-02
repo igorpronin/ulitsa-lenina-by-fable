@@ -5,7 +5,10 @@ import { Rand } from './core/rng'
 import { FlyCamera } from './controls/flycam'
 import { Sky } from './world/sky'
 import { makeGround } from './world/ground'
-import { installQAHooks } from './qa/hooks'
+import { generateTownPlan } from './town/layout'
+import { buildTownSurfaces, SIDEWALK_Y } from './town/surfaces'
+import { buildDebugView } from './town/debugview'
+import { installQAHooks, type CameraPose } from './qa/hooks'
 
 function blocked(message: string): void {
   const el = document.getElementById('blocker')
@@ -28,6 +31,47 @@ function isMobile(): boolean {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !('chrome' in window && window.innerWidth > 1100)
 }
 
+/** Composed views over the generated town, used by QA and (later) the player. */
+function composeBookmarks(plan: ReturnType<typeof generateTownPlan>): Record<string, CameraPose> {
+  const bookmarks: Record<string, CameraPose> = {}
+  const eye = 1.65
+
+  const lenin = plan.leninRoad
+  if (lenin) {
+    const c = lenin.center
+    const standOff = lenin.halfWidth + lenin.sidewalk * 0.55
+    const sq = plan.square
+    const sqMidX = sq ? sq.x + sq.w / 2 : 0
+    const sqMidZ = sq ? sq.z + sq.d / 2 : 0
+    if (lenin.axis === 'ns') {
+      // street runs along z at x=c; stand on the east sidewalk looking north
+      // along the corridor (start near the square so mid-block, not in an
+      // intersection)
+      const standZ = sq ? sq.z + sq.d + 14 : 60
+      bookmarks['lenin'] = {
+        pos: [c + standOff, eye + SIDEWALK_Y, standZ],
+        target: [c + standOff * 0.25, 1.1, standZ - 130],
+      }
+      bookmarks['square'] = sq
+        ? { pos: [sq.x + sq.w * 0.1, eye + SIDEWALK_Y, sq.z + sq.d * 0.9], target: [sqMidX + sq.w * 0.3, 0.8, sq.z] }
+        : bookmarks['lenin']
+    } else {
+      const standX = sq ? sq.x + sq.w + 14 : 60
+      bookmarks['lenin'] = {
+        pos: [standX, eye + SIDEWALK_Y, c + standOff],
+        target: [standX - 130, 1.1, c + standOff * 0.25],
+      }
+      bookmarks['square'] = sq
+        ? { pos: [sq.x + sq.w * 0.9, eye + SIDEWALK_Y, sq.z + sq.d * 0.1], target: [sq.x, 0.8, sqMidZ + sq.d * 0.3] }
+        : bookmarks['lenin']
+    }
+  }
+
+  bookmarks['overhead'] = { pos: [0, 300, 40], target: [0, 0, 0] }
+
+  return bookmarks
+}
+
 function boot(): void {
   if (isMobile()) {
     blocked('УЛИЦА / ULITSA<br><br>This is a walkable town — it needs a keyboard and a mouse.<br>Please visit from a computer.')
@@ -44,8 +88,13 @@ function boot(): void {
 
   const sky = new Sky()
   engine.scene.add(sky.mesh)
-
   engine.scene.add(makeGround(root.fork('ground')))
+
+  // town
+  const plan = generateTownPlan(root.fork('town'))
+  const town = buildTownSurfaces(plan, root.fork('surfaces'))
+  engine.scene.add(town.group)
+  if (params.debug) engine.scene.add(buildDebugView(plan))
 
   // Overcast lighting: soft hemisphere fill + a weak, low, warm-grey sun.
   const hemi = new THREE.HemisphereLight('#c5c8c1', '#6e6a61', 2.1)
@@ -55,24 +104,37 @@ function boot(): void {
   engine.scene.add(sun)
 
   // Gentle distance haze — mood, not a draw-distance cover (far plane is
-  // beyond the fog tail and the whole 800 m ground stays visible).
+  // beyond the fog tail and the whole town stays visible).
   engine.scene.fog = new THREE.Fog('#b7b1a2', 120, 750)
 
   const fly = new FlyCamera(engine.camera, engine.renderer.domElement)
   engine.onUpdate((dt) => fly.update(dt))
 
-  // fade the hint after first pointer lock
+  const bookmarks = composeBookmarks(plan)
+  const spawn = bookmarks['lenin']
+  if (spawn) fly.setPose(spawn.pos, spawn.target)
+
   document.addEventListener('pointerlockchange', () => {
     document.getElementById('hint')?.classList.add('hidden')
   }, { once: true })
 
   engine.start()
 
+  const lotCount = plan.blocks.reduce((acc, b) => acc + b.lots.length, 0)
   installQAHooks({
     ready: true,
     seed: params.seed,
     frameCount: () => engine.frameCount,
     setCamera: (pos, target) => fly.setPose(pos, target),
+    bookmarks,
+    stats: {
+      extent: plan.extent,
+      roads: plan.roads.length,
+      blocks: plan.blocks.length,
+      lots: lotCount,
+      hasLenin: plan.leninRoad ? 1 : 0,
+      hasSquare: plan.square ? 1 : 0,
+    },
   })
 }
 

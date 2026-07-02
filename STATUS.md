@@ -5,26 +5,44 @@ open issues right below, then decisions and diagnosis log.
 
 ## Current state (2026-07-02)
 
-**Phase 1 COMPLETE.** Scaffold + QA loop proven.
+**Phase 2 COMPLETE.** Town layout generated and rendered; QA all green.
 
-- Vite + TS strict (`noUncheckedIndexedAccess` etc.) + three.js (r178), zero `any`.
-- `npm run dev` works; `npm run qa` builds, boots headless Chromium, screenshots,
-  runs pixel checks + determinism diff. **All checks pass.**
-- World so far: gradient overcast sky dome (shader, dithered), 800 m placeholder
-  ground plane with seeded vertex tonal variation, hemi+dir overcast lighting,
-  gentle distance haze (Fog 120–750 m, far plane 1200 — not a cover-up),
-  pointer-lock fly camera (WASD/QE/Shift).
+- `src/town/layout.ts` — pure-data plan generator (no three.js): jittered
+  axis-aligned street grid (~10 roads), Lenin street snapped to ~0 on a random
+  axis (wider road + sidewalks), non-overlapping asphalt partition (segments +
+  intersection rects — zero z-fighting by construction), blocks → sidewalk
+  strips, curb runs, and lots (building/courtyard/garages/park/square) via
+  per-block forked streams. Central square (plaza) on Lenin nearest center.
+  seed 1979: 36 blocks, 158 lots, extent 430 m (floor is 300).
+- `src/town/surfaces.ts` — merged meshes, ~7 draw calls total: asphalt,
+  sidewalks (y=0.15), curbs (real 15 cm geometry, tops 0.155), block dirt
+  (y=0.12), plaza, puddles (fresnel-to-sky shader blobs, fog-aware), faded
+  road markings (dashed centerline + zebras on Lenin, opacity 0.32).
+- `src/gfx/textures.ts` — tileable canvas textures at boot: asphalt (mottle,
+  patches, cracks, tar seams, speckle), concrete tiles (per-tile tone, grout
+  jitter, chips), packed dirt, plain concrete. 3×3 wrapped drawing for
+  tileability. `src/gfx/macro.ts` — onBeforeCompile world-space value-noise
+  brightness injection breaks tiling (the "old ground" look).
+- QA now: layout invariants (extent/lenin/square/roads/lots via
+  `__ulitsa.stats`), pixel rules per bookmark (lenin/square/overhead),
+  same-seed determinism (0 px diff), different-seed divergence (22.5% > 5%).
+- `?debug=1` overlay: lot rects color-coded by kind + road centerlines.
 
-**Next: Phase 2 — town layout generator** (street grid w/ central Lenin Street,
-asphalt/curb/pavement surfaces with wear, block subdivision into lots).
+**Next: Phase 3 — building generator** (khrushchyovka, brezhnevka, admin w/
+columns, Gastronom, kiosks, garages, ЖБИ fences; per-instance variation;
+consumes plan lots).
 
 ## Open issues
 
 - (none blocking)
-- Phase-1 frame is still a touch dark/sepia vs the "weak tea" target; final
-  grade is a Phase 6 job — revisit palette then.
-- Different-seed *visual divergence* check is a stub until Phase 2 puts seeded
-  content on screen (currently both seeds render identically, expected).
+- Frame still a touch dark/sepia vs "weak tea" target; final grade in Phase 6.
+- Plaza grout lines read slightly too contrasty from eye level — polish later.
+- Puddles OK from street level; revisit with drizzle in Phase 6 (found: giant
+  brown blobs at first — fixed by radius 0.5–1.8, stretch ≤1.7, sky-mix floor
+  0.45).
+- Lot subdivision can leave small unassigned corner gaps inside blocks (they
+  render as courtyard dirt — visually fine, revisit only if buildings look
+  sparse).
 
 ## Architecture decisions
 
