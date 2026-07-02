@@ -7,6 +7,7 @@ import { Sky } from './world/sky'
 import { makeGround } from './world/ground'
 import { generateTownPlan } from './town/layout'
 import { buildTownSurfaces, SIDEWALK_Y } from './town/surfaces'
+import { buildBuildings } from './town/buildings'
 import { buildDebugView } from './town/debugview'
 import { installQAHooks, type CameraPose } from './qa/hooks'
 
@@ -69,6 +70,21 @@ function composeBookmarks(plan: ReturnType<typeof generateTownPlan>): Record<str
 
   bookmarks['overhead'] = { pos: [0, 300, 40], target: [0, 0, 0] }
 
+  // a courtyard among the buildings
+  const courtyardLots = plan.blocks
+    .flatMap((b) => b.lots)
+    .filter((l) => l.kind === 'courtyard' && l.rect.w > 20 && l.rect.d > 20)
+    .sort((a, b) => Math.hypot(a.rect.x, a.rect.z) - Math.hypot(b.rect.x, b.rect.z))
+  const cy = courtyardLots[0]
+  if (cy) {
+    const cx = cy.rect.x + cy.rect.w / 2
+    const cz = cy.rect.z + cy.rect.d / 2
+    bookmarks['courtyard'] = {
+      pos: [cx - cy.rect.w * 0.3, eye + 0.12, cz + cy.rect.d * 0.3],
+      target: [cx + cy.rect.w * 0.4, 6, cz - cy.rect.d * 0.45],
+    }
+  }
+
   return bookmarks
 }
 
@@ -95,6 +111,12 @@ function boot(): void {
   const town = buildTownSurfaces(plan, root.fork('surfaces'))
   engine.scene.add(town.group)
   if (params.debug) engine.scene.add(buildDebugView(plan))
+
+  // buildings: how many windows are lit depends on the hour
+  const t = params.timeOfDay
+  const litFraction = t >= 21 || t < 5 ? 0.55 : t >= 18 ? 0.4 : t >= 16.5 ? 0.18 : t < 7 ? 0.35 : 0.065
+  const buildings = buildBuildings(plan, root.fork('buildings'), litFraction)
+  engine.scene.add(buildings.group)
 
   // Overcast lighting: soft hemisphere fill + a weak, low, warm-grey sun.
   const hemi = new THREE.HemisphereLight('#c5c8c1', '#6e6a61', 2.1)
@@ -126,6 +148,10 @@ function boot(): void {
     seed: params.seed,
     frameCount: () => engine.frameCount,
     setCamera: (pos, target) => fly.setPose(pos, target),
+    renderInfo: () => ({
+      drawCalls: engine.renderer.info.render.calls,
+      triangles: engine.renderer.info.render.triangles,
+    }),
     bookmarks,
     stats: {
       extent: plan.extent,
@@ -134,6 +160,9 @@ function boot(): void {
       lots: lotCount,
       hasLenin: plan.leninRoad ? 1 : 0,
       hasSquare: plan.square ? 1 : 0,
+      buildings: buildings.stats.buildings,
+      archetypes: buildings.stats.archetypes,
+      windows: buildings.stats.windows,
     },
   })
 }

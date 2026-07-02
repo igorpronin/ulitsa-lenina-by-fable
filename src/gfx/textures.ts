@@ -187,7 +187,7 @@ export function concreteTilesTexture(
   mottle(ctx, rand, size, 40, 0.04, [20, 90])
 
   // grout lines — jittered so they don't read as vector-perfect
-  ctx.strokeStyle = 'rgba(25,22,18,0.55)'
+  ctx.strokeStyle = 'rgba(25,22,18,0.35)'
   for (let i = 0; i <= opts.tiles; i++) {
     ctx.lineWidth = rand.float(1, 2)
     ctx.beginPath()

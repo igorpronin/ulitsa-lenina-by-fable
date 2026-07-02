@@ -28,11 +28,44 @@ open issues right below, then decisions and diagnosis log.
   same-seed determinism (0 px diff), different-seed divergence (22.5% > 5%).
 - `?debug=1` overlay: lot rects color-coded by kind + road centerlines.
 
-**Next: Phase 3 — building generator** (khrushchyovka, brezhnevka, admin w/
-columns, Gastronom, kiosks, garages, ЖБИ fences; per-instance variation;
-consumes plan lots).
+**Phase 3 COMPLETE.** Buildings up; QA green (incl. new render-load checks).
+
+- `src/town/buildings.ts`: 7 archetypes — khrushchyovka (3–5 fl), brezhnevka
+  (7–9 fl + roof machine room), admin (columns/portico/flagpole, faces the
+  square), shop w/ Cyrillic sign band (ГАСТРОНОМ/ПРОДУКТЫ/…), 2-fl brick
+  house, garage rows, ЖБИ diamond-slab fences. seed 1979: 111 buildings,
+  5099 windows, 30 draw calls, 98k tris total.
+- Local-frame emit architecture: each archetype builds at origin facing -z;
+  `Emit` transforms into world space, buckets geometry per material, merges.
+  Per-instance: storeys, length, window spacing/size, tint (vertex colors ×
+  near-grey textures), balcony columns (open/glazed), lit windows.
+- Facade-cell texture trick: 1 texture tile = 1 facade cell (ws × fh); UV
+  u=(x-ox)/ws so panel seams + under-window stains align with the window
+  grid by construction (`CELL_WINDOW` shared constant).
+- All windows = ONE mesh + ShaderMaterial: per-quad attributes (lit, seed,
+  frameTone) → frame/glass/curtains/lit variation in-shader.
+- Contact-shadow quads ground the buildings (no shadow maps — overcast).
+- `litFraction` from ?T: afternoon 0.065, evening 0.4, night 0.55.
+- Colliders (AABBs) collected for Phase 7.
+- New tools: `tools/shoot.mjs` (ad-hoc posed screenshots), `tools/inspect.mjs`
+  (dump stats/bookmarks). QA now also checks buildings ≥25, archetypes ≥6,
+  windows ≥1500, drawCalls ≤120, tris ≤2.5M, + 'courtyard' bookmark.
+
+**Next: Phase 4 — props & street furniture** (≥15 types: bus stop, benches,
+playground incl. rocket, lampposts, tel. poles + sagging wires, Doska
+Pochyota, propaganda banner/mosaic, bins, Zhiguli/Moskvich, pigeons, kiosks;
++ Lenin statue on the square).
 
 ## Open issues
+
+- Headless Chromium occasionally composites a BLANK canvas frame despite
+  preserveDrawingBuffer + frame waits (seen 2026-07-02 in shoot.mjs; grey
+  frame = CSS body bg). Both qa.mjs and shoot.mjs now detect + retry (blank
+  detection: luma range / png byte size). Keep an eye on it.
+- Vivid-pixel metric counts only sat>0.5 AND luma>70 — dark browns (doors)
+  are perceptually muted; raw (max-min)/max over-flags them.
+- Wall textures had to be exaggerated (3px seams, stronger drips) to survive
+  mipmapping at street distance — check again after the Phase 6 grade.
 
 - (none blocking)
 - Frame still a touch dark/sepia vs "weak tea" target; final grade in Phase 6.

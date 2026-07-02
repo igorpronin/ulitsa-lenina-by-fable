@@ -38,7 +38,10 @@ export function analyze(png) {
     satSum += s
     if (y < 8) crushed++
     if (y > 250) blown++
-    if (s > 0.5) satHigh++
+    // "vivid" = saturated AND bright enough to read as colorful;
+    // dark muted browns (door wood etc.) rank high on (max-min)/max
+    // but are not perceptually cheerful
+    if (s > 0.5 && y > 70) satHigh++
     if (y < lumaMin) lumaMin = y
     if (y > lumaMax) lumaMax = y
   }

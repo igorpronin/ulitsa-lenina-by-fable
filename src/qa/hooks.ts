@@ -18,6 +18,8 @@ export interface UlitsaQA {
   bookmarks: Record<string, CameraPose>
   /** layout invariants for assertions */
   stats: Record<string, number>
+  /** renderer load, read after at least one frame */
+  renderInfo: () => { drawCalls: number; triangles: number }
 }
 
 declare global {

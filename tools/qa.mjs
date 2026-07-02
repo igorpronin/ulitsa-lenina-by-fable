@@ -82,11 +82,34 @@ async function bootPage(browser, query) {
   return { page, errors }
 }
 
+/** Headless Chromium occasionally composites a blank canvas — detect + retry. */
+function isBlank(png) {
+  const n = png.width * png.height
+  let min = 255
+  let max = 0
+  for (let i = 0; i < n; i += 97) {
+    const o = i * 4
+    const y = 0.2126 * png.data[o] + 0.7152 * png.data[o + 1] + 0.0722 * png.data[o + 2]
+    if (y < min) min = y
+    if (y > max) max = y
+  }
+  return max - min < 12
+}
+
 async function shoot(page, name) {
-  const buf = await page.screenshot({ type: 'png' })
-  mkdirSync(SHOTS, { recursive: true })
-  writeFileSync(`${SHOTS}${name}.png`, buf)
-  return PNG.sync.read(buf)
+  let png
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const buf = await page.screenshot({ type: 'png' })
+    png = PNG.sync.read(buf)
+    if (!isBlank(png)) {
+      mkdirSync(SHOTS, { recursive: true })
+      writeFileSync(`${SHOTS}${name}.png`, buf)
+      return png
+    }
+    console.log(`  (blank canvas capture for ${name}, retrying…)`)
+    await new Promise((r) => setTimeout(r, 400))
+  }
+  throw new Error(`screenshot ${name} kept coming back blank`)
 }
 
 async function poseBookmark(page, name) {
@@ -129,14 +152,21 @@ async function main() {
 
       const stats = await page.evaluate(() => window.__ulitsa.stats)
       console.log('  layout stats:', JSON.stringify(stats))
+      const rinfo = await page.evaluate(() => window.__ulitsa.renderInfo())
+      console.log('  render load:', JSON.stringify(rinfo))
+      check('draw calls sane', rinfo.drawCalls <= 120, `${rinfo.drawCalls} calls (≤120)`)
+      check('triangles sane', rinfo.triangles <= 2_500_000, `${rinfo.triangles} tris (≤2.5M)`)
       check('town extent ≥ 300 m', stats.extent * 2 >= 300, `${stats.extent * 2} m`)
       check('has Lenin street', stats.hasLenin === 1, `hasLenin=${stats.hasLenin}`)
       check('has central square', stats.hasSquare === 1, `hasSquare=${stats.hasSquare}`)
       check('enough roads', stats.roads >= 6, `${stats.roads} roads`)
       check('enough lots', stats.lots >= 40, `${stats.lots} lots`)
+      check('enough buildings', stats.buildings >= 25, `${stats.buildings} buildings`)
+      check('≥6 archetypes', stats.archetypes >= 6, `${stats.archetypes} archetypes`)
+      check('windows exist', stats.windows >= 1500, `${stats.windows} windows`)
 
       const shotsByBookmark = {}
-      for (const bm of ['lenin', 'square', 'overhead']) {
+      for (const bm of ['lenin', 'square', 'courtyard', 'overhead']) {
         console.log(`\nBookmark "${bm}" (seed=1979):`)
         await poseBookmark(page, bm)
         const png = await shoot(page, `bm-${bm}-seed1979`)
