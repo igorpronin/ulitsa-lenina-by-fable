@@ -110,10 +110,27 @@ Phase 6 (window frame/glass) had compensated for the missing encode and came
 out too bright — retuned (frame = paint²·0.42, glass scatter 0.5+0.32).
 THREE.Color uniforms are linear and round-trip correctly.
 
-**Next: Phase 7 — character & movement** (first-person walker: capsule vs
-AABB colliders (buildings/props/trees collected), step height for the 15 cm
-curbs, head-bob, free-look, spawn on Lenin sidewalk; guided-walk flythrough;
-G key or ?walk=guided).
+**Phase 7 COMPLETE.** First-person walker, collision, guided walk.
+
+- `src/controls/walker.ts`. First-person (chosen: strongest immersion for an
+  atmosphere piece; no fake human from primitives at screen center).
+- Capsule r=0.35 vs AABBs (buildings+props+trees+ЖБИ fences — fences now
+  push collider rects too) on an 8 m spatial hash, 2-pass push-out incl.
+  center-inside-box case. Ground height from plan partition lookup (sidewalk
+  0.15 > plaza 0.132 > block 0.12 > road 0 > field −0.03); steps ≤0.28 m
+  climbable (curbs!), taller = wall. Vertical spring (k=10dt) so curbs thunk.
+- Head-bob driven by DISTANCE WALKED (stops when you stop): y |sin|·4.2 cm,
+  sway 2 cm, roll 0.006 rad, eased by speed. Walk 2.0 m/s, shift 3.6.
+- Keys 1–6 teleport to bookmarks; G = guided walk (1.25 m/s along Lenin
+  sidewalk, out-and-back, sinusoidal gaze wander, any input exits).
+- ?fly=1 keeps the debug fly camera. setCamera (QA) detaches walking.
+- QA: in-page selfTest (heights, push-out) + BEHAVIORAL test: Playwright
+  holds W for 9 s → moved 16.9 m; min distance to statue center 1.67 m
+  (pedestal 1.3 + radius 0.35 — blocked exactly); eye 1.77 m. All green.
+
+**Next: Phase 8 — performance & polish** (profile FPS headlessly + estimate
+iGPU budget, audit banned outcomes, README/LICENSE/gitignore, final sweep;
+ask the human to feel-test walking + mood).
 
 ## Open issues
 

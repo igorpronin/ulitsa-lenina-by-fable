@@ -3,6 +3,7 @@ import { Engine } from './core/engine'
 import { readParams } from './core/params'
 import { Rand } from './core/rng'
 import { FlyCamera } from './controls/flycam'
+import { Walker } from './controls/walker'
 import { Sky } from './world/sky'
 import { makeGround } from './world/ground'
 import { generateTownPlan } from './town/layout'
@@ -170,17 +171,28 @@ function boot(): void {
     engine.onUpdate((_dt, t) => rain.update(t, engine.camera.position))
   }
 
-  const fly = new FlyCamera(engine.camera, engine.renderer.domElement)
-  engine.onUpdate((dt) => fly.update(dt))
-
   const bookmarks = composeBookmarks(plan)
   // props points of interest → extra bookmarks
   const pg = props.poi['playground']
   if (pg) bookmarks['playground'] = { pos: [pg.x - 12, 1.9, pg.z + 9], target: [pg.x + 2, 1.2, pg.z - 2] }
   const st = props.poi['statue']
   if (st) bookmarks['statue'] = { pos: [st.x - 8, 1.75, st.z + 11], target: [st.x, 4, st.z] }
-  const spawn = bookmarks['lenin']
-  if (spawn) fly.setPose(spawn.pos, spawn.target)
+  const spawn = bookmarks['lenin'] ?? { pos: [0, 1.77, 20] as const, target: [0, 1.5, -20] as const }
+
+  // the character: first-person walker by default, debug fly cam via ?fly=1
+  let setPose: (pos: readonly [number, number, number], target: readonly [number, number, number]) => void
+  let walker: Walker | null = null
+  if (params.fly) {
+    const fly = new FlyCamera(engine.camera, engine.renderer.domElement)
+    engine.onUpdate((dt) => fly.update(dt))
+    fly.setPose(spawn.pos, spawn.target)
+    setPose = (p, t) => fly.setPose(p, t)
+  } else {
+    const colliders = [...buildings.colliders, ...props.colliders, ...vegetation.colliders]
+    walker = new Walker(engine.camera, engine.renderer.domElement, plan, colliders, bookmarks, spawn)
+    engine.onUpdate((dt) => walker?.update(dt))
+    setPose = (p, t) => walker?.setPose(p, t)
+  }
 
   document.addEventListener('pointerlockchange', () => {
     document.getElementById('hint')?.classList.add('hidden')
@@ -193,7 +205,9 @@ function boot(): void {
     ready: true,
     seed: params.seed,
     frameCount: () => engine.frameCount,
-    setCamera: (pos, target) => fly.setPose(pos, target),
+    setCamera: (pos, target) => setPose(pos, target),
+    cameraPos: () => [engine.camera.position.x, engine.camera.position.y, engine.camera.position.z],
+    ...(walker ? { movementSelfTest: () => (walker as Walker).selfTest() } : {}),
     renderInfo: () => ({
       drawCalls: engine.renderer.info.render.calls,
       triangles: engine.renderer.info.render.triangles,

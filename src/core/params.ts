@@ -14,6 +14,8 @@ export interface UlitsaParams {
   readonly debug: boolean
   /** ?rain=1 — light drizzle. */
   readonly rain: boolean
+  /** ?fly=1 — debug free-fly camera instead of the walker. */
+  readonly fly: boolean
 }
 
 export function readParams(search: string = window.location.search): UlitsaParams {
@@ -42,6 +44,7 @@ export function readParams(search: string = window.location.search): UlitsaParam
 
   const debug = q.get('debug') === '1'
   const rain = q.get('rain') === '1'
+  const fly = q.get('fly') === '1'
 
-  return { seed, timeOfDay, freezeTime, debug, rain }
+  return { seed, timeOfDay, freezeTime, debug, rain, fly }
 }

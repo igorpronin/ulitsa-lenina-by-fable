@@ -404,7 +404,18 @@ function buildGarageRow(e: Emit, r: Rand, len: number): void {
 // fences
 // ---------------------------------------------------------------------------
 
-function emitZhbiRun(e: Emit, r: Rand, from: [number, number], to: [number, number]): void {
+function emitZhbiRun(
+  e: Emit,
+  r: Rand,
+  from: [number, number],
+  to: [number, number],
+  colliders?: Rect[],
+): void {
+  if (colliders) {
+    const x0 = Math.min(from[0], to[0]) - 0.15
+    const z0 = Math.min(from[1], to[1]) - 0.15
+    colliders.push({ x: x0, z: z0, w: Math.abs(to[0] - from[0]) + 0.3, d: Math.abs(to[1] - from[1]) + 0.3 })
+  }
   const dx = to[0] - from[0]
   const dz = to[1] - from[1]
   const length = Math.hypot(dx, dz)
@@ -688,11 +699,11 @@ export function buildBuildings(
           if (lot.facing !== 's') runs.push([[r0.x, r0.z + r0.d], [r0.x + r0.w, r0.z + r0.d]])
           if (lot.facing !== 'w') runs.push([[r0.x, r0.z], [r0.x, r0.z + r0.d]])
           if (lot.facing !== 'e') runs.push([[r0.x + r0.w, r0.z], [r0.x + r0.w, r0.z + r0.d]])
-          for (const [a, bb] of runs) emitZhbiRun(eWorld, fr, a, bb)
+          for (const [a, bb] of runs) emitZhbiRun(eWorld, fr, a, bb, colliders)
         }
         if (lot.kind === 'park' && fr.chance(0.5)) {
           const r0 = lot.rect
-          emitZhbiRun(eWorld, fr, [r0.x, r0.z], [r0.x + r0.w, r0.z])
+          emitZhbiRun(eWorld, fr, [r0.x, r0.z], [r0.x + r0.w, r0.z], colliders)
         }
       }
     }

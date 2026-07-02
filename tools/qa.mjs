@@ -154,6 +154,13 @@ async function main() {
       console.log('  layout stats:', JSON.stringify(stats))
       const rinfo = await page.evaluate(() => window.__ulitsa.renderInfo())
       console.log('  render load:', JSON.stringify(rinfo))
+
+      const move = await page.evaluate(() => window.__ulitsa.movementSelfTest?.() ?? null)
+      if (move) {
+        check('movement self-test', move.ok, move.details.join('; '))
+      } else {
+        check('movement self-test', false, 'movementSelfTest hook missing')
+      }
       check('draw calls sane', rinfo.drawCalls <= 120, `${rinfo.drawCalls} calls (≤120)`)
       check('triangles sane', rinfo.triangles <= 2_500_000, `${rinfo.triangles} tris (≤2.5M)`)
       check('town extent ≥ 300 m', stats.extent * 2 >= 300, `${stats.extent * 2} m`)
@@ -208,6 +215,30 @@ async function main() {
       const w2 = await shoot(p4, 'wind-b')
       const wd = diffCount(w1, w2, 4)
       check('wind moves the world', wd > totalPx * 0.001, `${((wd / totalPx) * 100).toFixed(2)}% pixels moved (need >0.1%)`)
+
+      // ---- behavioral walk test: move, and never clip through the statue ----
+      console.log('\nWalking (keyboard-driven, toward the statue):')
+      const statue = await p4.evaluate(() => window.__ulitsa.bookmarks['statue'] ?? null)
+      if (statue) {
+        await poseBookmark(p4, 'statue')
+        const start = await p4.evaluate(() => window.__ulitsa.cameraPos())
+        await p4.keyboard.down('w')
+        let minDistToStatue = Infinity
+        for (let i = 0; i < 30; i++) {
+          await p4.waitForTimeout(300)
+          const pos = await p4.evaluate(() => window.__ulitsa.cameraPos())
+          const d = Math.hypot(pos[0] - statue.target[0], pos[2] - statue.target[2])
+          if (d < minDistToStatue) minDistToStatue = d
+        }
+        await p4.keyboard.up('w')
+        const end = await p4.evaluate(() => window.__ulitsa.cameraPos())
+        const moved = Math.hypot(end[0] - start[0], end[2] - start[2])
+        check('walking moves the player', moved > 3, `moved ${moved.toFixed(1)} m in 9 s`)
+        check('no clipping through solids', minDistToStatue > 1.0, `closest approach to statue center ${minDistToStatue.toFixed(2)} m (must stay >1.0)`)
+        check('player stays grounded', end[1] > 1.2 && end[1] < 2.4, `eye at ${end[1].toFixed(2)} m`)
+      } else {
+        check('walking moves the player', false, 'statue bookmark missing')
+      }
       await p4.close()
     } finally {
       await browser.close()

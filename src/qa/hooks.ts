@@ -20,6 +20,10 @@ export interface UlitsaQA {
   stats: Record<string, number>
   /** renderer load, read after at least one frame */
   renderInfo: () => { drawCalls: number; triangles: number }
+  /** movement/collision regression checks (absent in ?fly mode) */
+  movementSelfTest?: () => { ok: boolean; details: string[] }
+  /** current camera position, for behavioral movement tests */
+  cameraPos: () => [number, number, number]
 }
 
 declare global {
