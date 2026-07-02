@@ -182,16 +182,17 @@ type ArtFn = (geo: THREE.BufferGeometry, tex: THREE.Texture) => void
 
 function buildHonorBoard(e: Emit, rand: Rand, art: ArtFn): void {
   const { tex, aspect } = honorBoardTexture(rand.fork('honor-art'))
-  const w = 5.2
+  const w = 4.4
   const h = w / aspect
-  const boardMidY = 1.35 + h / 2
-  // legs + frame + board
-  e.box('concrete', 0.25, 2.4, 0.25, -w / 2 + 0.3, 1.2, 0)
-  e.box('concrete', 0.25, 2.4, 0.25, w / 2 - 0.3, 1.2, 0)
-  e.box('dark', w + 0.2, h + 0.2, 0.12, 0, boardMidY, 0, WHITE)
+  const boardMidY = 0.95 + h / 2
+  const legTint = new THREE.Color('#8b887e')
+  // legs run the full board height + frame + board
+  e.box('concrete', 0.24, boardMidY + h / 2, 0.24, -w / 2 + 0.28, (boardMidY + h / 2) / 2, 0, legTint)
+  e.box('concrete', 0.24, boardMidY + h / 2, 0.24, w / 2 - 0.28, (boardMidY + h / 2) / 2, 0, legTint)
+  e.box('dark', w + 0.16, h + 0.16, 0.1, 0, boardMidY, 0, WHITE)
   const geo = new THREE.PlaneGeometry(w, h)
   geo.rotateY(Math.PI)
-  geo.translate(0, boardMidY, -0.07)
+  geo.translate(0, boardMidY, -0.06)
   art(geo, tex)
   e.shadow(w + 1, 2, 0, 0)
 }

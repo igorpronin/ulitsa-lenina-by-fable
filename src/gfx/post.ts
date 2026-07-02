@@ -96,7 +96,9 @@ export class GradePass {
 
   private makeTarget(w: number, h: number): THREE.WebGLRenderTarget {
     return new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)), {
-      samples: 4, // keep MSAA through the offscreen pass
+      // 2× MSAA: visually enough with the film grain on top, and the
+      // offscreen target is already DPR-scaled — keep the iGPU budget safe
+      samples: 2,
     })
   }
 

@@ -128,9 +128,26 @@ THREE.Color uniforms are linear and round-trip correctly.
   holds W for 9 s → moved 16.9 m; min distance to statue center 1.67 m
   (pedestal 1.3 + radius 0.35 — blocked exactly); eye 1.77 m. All green.
 
-**Next: Phase 8 — performance & polish** (profile FPS headlessly + estimate
-iGPU budget, audit banned outcomes, README/LICENSE/gitignore, final sweep;
-ask the human to feel-test walking + mood).
+**Phase 8 COMPLETE — build is presentable.** All 8 phases done, QA green.
+
+- Perf: `tools/perf.mjs` @1920×1080 through ANGLE Metal: locked 60 fps
+  (median 16.7 ms = vsync, p95 18.1). Load: 63 draw calls, 326k tris,
+  MSAA dropped 4×→2× on the post target to protect the iGPU budget
+  (grain masks the difference). DPR capped at 1.5.
+- Banned-outcomes audit: fog 120–750 m vs far plane 1200 & town 430 m (not
+  a cover); per-instance buildings/trees (verified across seeds 7/42/123);
+  crushed/blown enforced by grade clamp + QA sampling every bookmark; muted
+  palette enforced; no modern objects anywhere; movement clip-tested.
+- Fixed: honor board was oversized w/ short white legs (read as floating
+  slabs from behind, found on seed 123) — resized, legs full height.
+- README (public, honest about the experiment), MIT LICENSE, package.json
+  metadata. Deliverable state reached: `npm install && npm run dev`.
+
+## Remaining for the human (can't judge from stills)
+
+1. Does walking FEEL right (bob amplitude, step at curbs, speeds)?
+2. Does motion read (wind, guided walk pacing, cloud drift)?
+3. Does the mood land at ?T defaults and dusk?
 
 ## Open issues
 

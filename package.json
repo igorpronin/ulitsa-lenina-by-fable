@@ -1,7 +1,9 @@
 {
   "name": "ulitsa",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "A fully procedural walkable late-Soviet town in the browser. No assets — everything generated at boot, reproducible from ?seed=N.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
