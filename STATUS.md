@@ -71,9 +71,27 @@ open issues right below, then decisions and diagnosis log.
 - Render load seed 1979: 53 draw calls, 127k tris (cap: 120 / 2.5M).
 - New bookmarks: 'statue', 'playground'. QA: propTypes ≥15, propCount ≥120.
 
-**Next: Phase 5 — vegetation + wind** (poplars/birches lining streets,
-courtyard grass, weeds in cracks, bushes; one wind system driving vegetation,
-wires (aSway ready), laundry cloth, swing seats).
+**Phase 5 COMPLETE.** 534 trees, 4294 tufts, 73 bushes; wind everywhere.
+
+- `src/gfx/wind.ts` — ONE wind system: `aWind` float attribute (sway meters)
+  + injected vertex chunk (2-band sine + world-pos phase), uTime uniform from
+  engine time → ?freeze pins it (deterministic QA intact). Drives foliage,
+  grass tufts, laundry cloth, swing seats/chains, wires (LineBasicMaterial
+  takes onBeforeCompile fine).
+- `src/town/vegetation.ts` — poplars (stacked elongated noise-displaced
+  icosahedron blobs, 3–6 per crown) + birches (white dashed bark tex, droopy
+  blobs); street trees on the strip behind sidewalks (jittered spacing, 25%
+  skip, obstacle-avoid vs building+prop colliders), courtyard/park groves,
+  flat grass-patch fans + crossed-quad tufts (green/dry), curb weeds, plinth
+  weeds, bushes. Per-vertex tint + top-lightening on foliage.
+- QA: trees ≥80, tufts ≥800, and a WIND MOTION check (no-freeze page, two
+  frames 700 ms apart must differ >0.1% — measured 2.0%).
+- Render load: 63 calls, 326k tris. Still fine for iGPU.
+
+**Next: Phase 6 — atmosphere & post.** The mood phase: layered drifting
+clouds in the sky shader, fog tuning, fullscreen filmic grade pass (lifted
+blacks, warm-cool split, vignette, grain), ?T time-of-day lighting,
+optional drizzle. Budget real time here — this is where the brief is won.
 
 ## Open issues
 

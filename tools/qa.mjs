@@ -166,6 +166,8 @@ async function main() {
       check('windows exist', stats.windows >= 1500, `${stats.windows} windows`)
       check('≥15 prop types', stats.propTypes >= 15, `${stats.propTypes} prop types`)
       check('props placed', stats.propCount >= 120, `${stats.propCount} props`)
+      check('trees planted', stats.trees >= 80, `${stats.trees} trees`)
+      check('grass grows', stats.tufts >= 800, `${stats.tufts} tufts`)
 
       const shotsByBookmark = {}
       for (const bm of ['lenin', 'square', 'statue', 'playground', 'courtyard', 'overhead']) {
@@ -196,6 +198,17 @@ async function main() {
       const dd = diffCount(shotsByBookmark['overhead'], png42, 8)
       check('different seed → different town', dd / totalPx > 0.05, `${((dd / totalPx) * 100).toFixed(1)}% pixels differ (need >5%)`)
       await p3.close()
+
+      // ---- wind: with time running, consecutive frames must differ ----
+      console.log('\nWind motion (no freeze):')
+      const { page: p4 } = await bootPage(browser, 'seed=1979')
+      await poseBookmark(p4, 'lenin')
+      const w1 = await shoot(p4, 'wind-a')
+      await p4.waitForTimeout(700)
+      const w2 = await shoot(p4, 'wind-b')
+      const wd = diffCount(w1, w2, 4)
+      check('wind moves the world', wd > totalPx * 0.001, `${((wd / totalPx) * 100).toFixed(2)}% pixels moved (need >0.1%)`)
+      await p4.close()
     } finally {
       await browser.close()
     }

@@ -5,6 +5,7 @@ import type { BuildingsResult } from './buildings'
 import { GROUND_Y, ROAD_Y, SIDEWALK_Y } from './surfaces'
 import { Emit, buildBuckets, tintGeometry, WHITE } from './emit'
 import { addMacroWear } from '../gfx/macro'
+import { Wind, addWindAttribute } from '../gfx/wind'
 import { signTexture } from '../gfx/walls'
 import { BANNER_TEXTS, bannerTexture, carpetTexture, honorBoardTexture, mosaicTexture } from '../gfx/propart'
 
@@ -336,20 +337,22 @@ class WireBuilder {
       p.y -= sag * 4 * t * (1 - t)
       if (prev) {
         this.positions.push(prev.x, prev.y, prev.z, p.x, p.y, p.z)
-        const sPrev = Math.sin(((i - 1) / SEG) * Math.PI) * swayAmp
-        const sCur = Math.sin(t * Math.PI) * swayAmp
+        // ~5–12 cm sway at mid-span, pinned at the poles
+        const sPrev = Math.sin(((i - 1) / SEG) * Math.PI) * swayAmp * 0.1
+        const sCur = Math.sin(t * Math.PI) * swayAmp * 0.1
         this.sway.push(sPrev, sCur)
       }
       prev = p
     }
   }
 
-  build(): THREE.LineSegments | null {
+  build(wind: Wind): THREE.LineSegments | null {
     if (this.positions.length === 0) return null
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.positions), 3))
-    geo.setAttribute('aSway', new THREE.BufferAttribute(new Float32Array(this.sway), 1))
+    geo.setAttribute('aWind', new THREE.BufferAttribute(new Float32Array(this.sway), 1))
     const mat = new THREE.LineBasicMaterial({ color: '#33312d' })
+    wind.enable(mat)
     return new THREE.LineSegments(geo, mat)
   }
 }
@@ -373,7 +376,7 @@ function poseAt(x: number, y: number, z: number, yaw: number): THREE.Matrix4 {
   return new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(yaw))
 }
 
-export function buildProps(plan: TownPlan, buildings: BuildingsResult, rand: Rand): PropsResult {
+export function buildProps(plan: TownPlan, buildings: BuildingsResult, rand: Rand, wind: Wind): PropsResult {
   const buckets = new Map<string, THREE.BufferGeometry[]>()
   const group = new THREE.Group()
   const colliders: Rect[] = []
@@ -770,8 +773,28 @@ export function buildProps(plan: TownPlan, buildings: BuildingsResult, rand: Ran
   // --- benches + urns near shop entrances were skipped; pigeons on wires instead ---
   // (a few pigeons perched on the first wire runs)
 
+  // --- wind attributes for cloth and swing seats (whole bucket must match) ---
+  for (const geo of buckets.get('cloth') ?? []) {
+    addWindAttribute(geo, (_x, y) => Math.min(0.3, Math.max(0, GROUND_Y + 2.05 - y) * 0.22) + 0.03)
+  }
+  for (const name of ['swingChain', 'swingSeat']) {
+    for (const geo of buckets.get(name) ?? []) {
+      addWindAttribute(geo, (_x, y) => Math.min(0.12, Math.max(0, GROUND_Y + 2.2 - y) * 0.045))
+    }
+  }
+
   // --- merge ---
+  const clothMat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide })
+  const swingChainMat = new THREE.MeshLambertMaterial({ color: '#6f6f68', vertexColors: true })
+  const swingSeatMat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })
+  wind.enable(clothMat)
+  wind.enable(swingChainMat)
+  wind.enable(swingSeatMat)
+
   const materials: Record<string, THREE.Material> = {
+    cloth: clothMat,
+    swingChain: swingChainMat,
+    swingSeat: swingSeatMat,
     concrete: withWear(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })),
     paintMetal: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     wood: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
@@ -784,7 +807,6 @@ export function buildProps(plan: TownPlan, buildings: BuildingsResult, rand: Ran
     statue: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     pigeon: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     sand: new THREE.MeshLambertMaterial({ color: '#9c9077', vertexColors: true }),
-    cloth: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide }),
     signPlate: new THREE.MeshLambertMaterial({ color: '#c9c4b2', vertexColors: true }),
     contactShadow: new THREE.MeshBasicMaterial({
       map: contactShadowTex(),
@@ -795,7 +817,7 @@ export function buildProps(plan: TownPlan, buildings: BuildingsResult, rand: Ran
   }
   buildBuckets(buckets, materials, group)
 
-  const wireMesh = wires.build()
+  const wireMesh = wires.build(wind)
   if (wireMesh) group.add(wireMesh)
 
   // kiosk signs

@@ -9,6 +9,8 @@ import { generateTownPlan } from './town/layout'
 import { buildTownSurfaces, SIDEWALK_Y } from './town/surfaces'
 import { buildBuildings } from './town/buildings'
 import { buildProps } from './town/props'
+import { buildVegetation } from './town/vegetation'
+import { Wind } from './gfx/wind'
 import { buildDebugView } from './town/debugview'
 import { installQAHooks, type CameraPose } from './qa/hooks'
 
@@ -119,8 +121,19 @@ function boot(): void {
   const buildings = buildBuildings(plan, root.fork('buildings'), litFraction)
   engine.scene.add(buildings.group)
 
-  const props = buildProps(plan, buildings, root.fork('props'))
+  const wind = new Wind()
+  engine.onUpdate((_dt, t) => wind.update(t))
+
+  const props = buildProps(plan, buildings, root.fork('props'), wind)
   engine.scene.add(props.group)
+
+  const vegetation = buildVegetation(
+    plan,
+    [...buildings.colliders, ...props.colliders],
+    root.fork('vegetation'),
+    wind,
+  )
+  engine.scene.add(vegetation.group)
 
   // Overcast lighting: soft hemisphere fill + a weak, low, warm-grey sun.
   const hemi = new THREE.HemisphereLight('#c5c8c1', '#6e6a61', 2.1)
@@ -174,6 +187,9 @@ function boot(): void {
       windows: buildings.stats.windows,
       propTypes: props.stats.types,
       propCount: props.stats.count,
+      trees: vegetation.stats.trees,
+      tufts: vegetation.stats.tufts,
+      bushes: vegetation.stats.bushes,
     },
   })
 }
