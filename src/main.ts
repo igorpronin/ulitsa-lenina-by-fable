@@ -11,6 +11,9 @@ import { buildBuildings } from './town/buildings'
 import { buildProps } from './town/props'
 import { buildVegetation } from './town/vegetation'
 import { Wind } from './gfx/wind'
+import { GradePass } from './gfx/post'
+import { daylightAt } from './world/daylight'
+import { Rain } from './world/rain'
 import { buildDebugView } from './town/debugview'
 import { installQAHooks, type CameraPose } from './qa/hooks'
 
@@ -105,24 +108,32 @@ function boot(): void {
   const root = new Rand(params.seed)
   const engine = new Engine(params)
 
+  // hour → palette for everything
+  const daylight = daylightAt(params.timeOfDay)
+  const sunDir = new THREE.Vector3(
+    Math.cos(daylight.sunAzimuth) * Math.cos(daylight.sunElevation),
+    Math.sin(daylight.sunElevation),
+    Math.sin(daylight.sunAzimuth) * Math.cos(daylight.sunElevation),
+  )
+
   const sky = new Sky()
+  sky.applyDaylight(daylight, sunDir)
   engine.scene.add(sky.mesh)
   engine.scene.add(makeGround(root.fork('ground')))
 
   // town
   const plan = generateTownPlan(root.fork('town'))
-  const town = buildTownSurfaces(plan, root.fork('surfaces'))
+  const town = buildTownSurfaces(plan, root.fork('surfaces'), { puddleSky: daylight.skyHorizon })
   engine.scene.add(town.group)
   if (params.debug) engine.scene.add(buildDebugView(plan))
 
-  // buildings: how many windows are lit depends on the hour
-  const t = params.timeOfDay
-  const litFraction = t >= 21 || t < 5 ? 0.55 : t >= 18 ? 0.4 : t >= 16.5 ? 0.18 : t < 7 ? 0.35 : 0.065
-  const buildings = buildBuildings(plan, root.fork('buildings'), litFraction)
+  const windowSky = daylight.skyHorizon.clone().multiplyScalar(0.72)
+  const buildings = buildBuildings(plan, root.fork('buildings'), daylight.litFraction, windowSky)
   engine.scene.add(buildings.group)
 
   const wind = new Wind()
   engine.onUpdate((_dt, t) => wind.update(t))
+  engine.onUpdate((_dt, t) => sky.update(t))
 
   const props = buildProps(plan, buildings, root.fork('props'), wind)
   engine.scene.add(props.group)
@@ -135,16 +146,29 @@ function boot(): void {
   )
   engine.scene.add(vegetation.group)
 
-  // Overcast lighting: soft hemisphere fill + a weak, low, warm-grey sun.
-  const hemi = new THREE.HemisphereLight('#c5c8c1', '#6e6a61', 2.1)
+  // Overcast lighting from the daylight palette: soft hemisphere fill +
+  // a weak, low sun.
+  const hemi = new THREE.HemisphereLight(daylight.hemiSky, daylight.hemiGround, daylight.hemiIntensity)
   engine.scene.add(hemi)
-  const sun = new THREE.DirectionalLight('#cfc4ae', 0.6)
-  sun.position.set(-40, 28, -25)
+  const sun = new THREE.DirectionalLight(daylight.sunColor, daylight.sunIntensity)
+  sun.position.copy(sunDir).multiplyScalar(80)
   engine.scene.add(sun)
 
   // Gentle distance haze — mood, not a draw-distance cover (far plane is
   // beyond the fog tail and the whole town stays visible).
-  engine.scene.fog = new THREE.Fog('#b7b1a2', 120, 750)
+  engine.scene.fog = new THREE.Fog(daylight.fog, 120, 750)
+
+  // the filmic grade
+  const grade = new GradePass(engine.renderer)
+  engine.renderFrame = (t) => grade.render(engine.renderer, engine.scene, engine.camera, t)
+  engine.onResize = () => grade.resize(engine.renderer)
+
+  // optional drizzle
+  if (params.rain) {
+    const rain = new Rain(root.fork('rain'))
+    engine.scene.add(rain.object)
+    engine.onUpdate((_dt, t) => rain.update(t, engine.camera.position))
+  }
 
   const fly = new FlyCamera(engine.camera, engine.renderer.domElement)
   engine.onUpdate((dt) => fly.update(dt))

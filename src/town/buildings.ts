@@ -470,7 +470,12 @@ function lotFaceLength(lot: Lot): number {
   return lot.facing === 'n' || lot.facing === 's' ? lot.rect.w : lot.rect.d
 }
 
-export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number): BuildingsResult {
+export function buildBuildings(
+  plan: TownPlan,
+  rand: Rand,
+  litFraction: number,
+  windowSky?: THREE.Color,
+): BuildingsResult {
   const buckets = new Map<string, THREE.BufferGeometry[]>()
   const windows: WindowSpot[] = []
   const colliders: Rect[] = []
@@ -707,7 +712,7 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
     roof: new THREE.MeshLambertMaterial({ map: bitumenTexture(texRand.fork('bitumen')), vertexColors: true }),
     balconySlab: new THREE.MeshLambertMaterial({ color: '#a8a49a', vertexColors: true }),
     railPanel: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
-    glass: new THREE.MeshLambertMaterial({ color: '#9fb0b4', transparent: true, opacity: 0.38, depthWrite: false }),
+    glass: new THREE.MeshLambertMaterial({ color: '#8e9896', transparent: true, opacity: 0.32, depthWrite: false }),
     door: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     column: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     signBand: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
@@ -721,15 +726,15 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
       color: '#000000',
     }),
   }
-  addMacroWear(materials['wallPanelA'] as THREE.Material, { scale: 0.09, amount: 0.22 })
-  addMacroWear(materials['wallPanelB'] as THREE.Material, { scale: 0.09, amount: 0.22 })
+  addMacroWear(materials["wallPanelA"] as THREE.Material, { scale: 0.09, amount: 0.3 })
+  addMacroWear(materials["wallPanelB"] as THREE.Material, { scale: 0.09, amount: 0.3 })
   addMacroWear(materials['wallRibbed'] as THREE.Material, { scale: 0.09, amount: 0.2 })
   addMacroWear(materials['wallStucco'] as THREE.Material, { scale: 0.11, amount: 0.26 })
 
   buildBuckets(buckets, materials, group)
 
   // windows
-  if (windows.length > 0) group.add(buildWindowsMesh(windows))
+  if (windows.length > 0) group.add(buildWindowsMesh(windows, windowSky ? { skyReflect: windowSky } : {}))
 
   // signs — one quad per sign text instance
   const signRand = rand.fork('signs')

@@ -88,10 +88,32 @@ open issues right below, then decisions and diagnosis log.
   frames 700 ms apart must differ >0.1% — measured 2.0%).
 - Render load: 63 calls, 326k tris. Still fine for iGPU.
 
-**Next: Phase 6 — atmosphere & post.** The mood phase: layered drifting
-clouds in the sky shader, fog tuning, fullscreen filmic grade pass (lifted
-blacks, warm-cool split, vignette, grain), ?T time-of-day lighting,
-optional drizzle. Budget real time here — this is where the brief is won.
+**Phase 6 COMPLETE.** Clouds, daylight system, filmic grade, drizzle.
+
+- `src/world/daylight.ts` — keyframed hour palette (night/dawn/day/dusk):
+  sky colors, hemi/sun, fog, litFraction, sun glow; ?T drives everything.
+  Default 15.5 = the tuned grey afternoon. Sun path low (high latitude).
+- `src/world/sky.ts` — 2-layer drifting FBM cloud deck (projected on the
+  dome, horizon squash), dim sun smudge through thin cloud, dither.
+- `src/gfx/post.ts` — GradePass: scene → MSAA(4) linear target → fullscreen
+  grade: manual linear→sRGB, S-curve (0.45 mix) + lifted floor (+0.042),
+  warm-cool split toning, 10% desat, vignette, luminance-weighted animated
+  grain, clamp [0.03, 0.985] (guard rails for the pixel rules).
+- `src/world/rain.ts` — ?rain=1 drizzle: 900 wrap-around line streaks
+  following the camera, wind-slanted, subtle (visible at native res).
+- Windows/puddles take daylight-derived tints (windowSky, puddleSky).
+
+**PIPELINE LESSON (important):** before the post pass, custom ShaderMaterial
+output skipped three's sRGB encode (displayed raw); the grade now renders to
+a LINEAR target and encodes in-shader. Custom-shader constants tuned before
+Phase 6 (window frame/glass) had compensated for the missing encode and came
+out too bright — retuned (frame = paint²·0.42, glass scatter 0.5+0.32).
+THREE.Color uniforms are linear and round-trip correctly.
+
+**Next: Phase 7 — character & movement** (first-person walker: capsule vs
+AABB colliders (buildings/props/trees collected), step height for the 15 cm
+curbs, head-bob, free-look, spawn on Lenin sidewalk; guided-walk flythrough;
+G key or ?walk=guided).
 
 ## Open issues
 

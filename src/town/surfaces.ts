@@ -134,7 +134,12 @@ export interface TownSurfaces {
   group: THREE.Group
 }
 
-export function buildTownSurfaces(plan: TownPlan, rand: Rand): TownSurfaces {
+export interface SurfaceMood {
+  /** what the puddles reflect (sky horizon tone for the current hour) */
+  puddleSky?: THREE.Color
+}
+
+export function buildTownSurfaces(plan: TownPlan, rand: Rand, mood: SurfaceMood = {}): TownSurfaces {
   const group = new THREE.Group()
 
   const texRand = rand.fork('textures')
@@ -241,7 +246,7 @@ export function buildTownSurfaces(plan: TownPlan, rand: Rand): TownSurfaces {
           THREE.UniformsLib.fog,
           {
             uDeep: { value: new THREE.Color('#3b3d3c') },
-            uSkyTint: { value: new THREE.Color('#b9b3a4') },
+            uSkyTint: { value: (mood.puddleSky ?? new THREE.Color('#b9b3a4')).clone() },
           },
         ]),
         fog: true,

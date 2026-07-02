@@ -46,8 +46,14 @@ export class Engine {
       this.camera.aspect = window.innerWidth / window.innerHeight
       this.camera.updateProjectionMatrix()
       this.renderer.setSize(window.innerWidth, window.innerHeight)
+      this.onResize?.()
     })
   }
+
+  /** Replaces the default direct render (used by the post pipeline). */
+  renderFrame: ((time: number) => void) | null = null
+  /** Called after the renderer resizes. */
+  onResize: (() => void) | null = null
 
   onUpdate(fn: (dt: number, time: number) => void): void {
     this.updaters.push(fn)
@@ -68,7 +74,8 @@ export class Engine {
       const step = this.frozen === null ? dt : 0
       for (const fn of this.updaters) fn(step, t)
 
-      this.renderer.render(this.scene, this.camera)
+      if (this.renderFrame) this.renderFrame(t)
+      else this.renderer.render(this.scene, this.camera)
       this.frameCount++
     })
   }

@@ -66,13 +66,14 @@ const FRAG = /* glsl */ `
       // faded painted wood, grimier at the bottom
       vec3 paint = mix(vec3(0.52, 0.50, 0.45), vec3(0.80, 0.78, 0.72), frameTone);
       paint *= 0.85 + 0.15 * vUv.y;
-      col = paint * 0.75; // overcast shade
+      // constants are display-space; output is linear (graded later)
+      col = paint * paint * 0.42;
     } else {
       // glass: vertical reflection gradient of the overcast sky
       float g = smoothstep(0.0, 1.0, vUv.y);
-      vec3 glass = mix(uGlassDark, uSkyReflect, 0.35 + 0.45 * g);
+      vec3 glass = mix(uGlassDark, uSkyReflect, 0.22 + 0.4 * g);
       // per-window tone scatter
-      glass *= 0.8 + 0.4 * hash(vec2(seed, 1.7));
+      glass *= 0.5 + 0.32 * hash(vec2(seed, 1.7));
 
       // curtains: some windows have a lighter cloth band behind the glass
       float curtainKind = hash(vec2(seed, 3.1));
@@ -94,7 +95,11 @@ const FRAG = /* glsl */ `
   }
 `
 
-export function buildWindowsMesh(spots: readonly WindowSpot[]): THREE.Mesh {
+export interface WindowMood {
+  skyReflect?: THREE.Color
+}
+
+export function buildWindowsMesh(spots: readonly WindowSpot[], mood: WindowMood = {}): THREE.Mesh {
   const n = spots.length
   const positions = new Float32Array(n * 4 * 3)
   const uvs = new Float32Array(n * 4 * 2)
@@ -182,7 +187,7 @@ export function buildWindowsMesh(spots: readonly WindowSpot[]): THREE.Mesh {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
-        uSkyReflect: { value: new THREE.Color('#a8a89e') },
+        uSkyReflect: { value: (mood.skyReflect ?? new THREE.Color('#a8a89e')).clone() },
         uGlassDark: { value: new THREE.Color('#31353a') },
         uLitWarm: { value: new THREE.Color('#c39a63') },
       },

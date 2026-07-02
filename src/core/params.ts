@@ -12,6 +12,8 @@ export interface UlitsaParams {
   readonly freezeTime: number | null
   /** ?debug=1 — lot outlines, road centerlines. */
   readonly debug: boolean
+  /** ?rain=1 — light drizzle. */
+  readonly rain: boolean
 }
 
 export function readParams(search: string = window.location.search): UlitsaParams {
@@ -39,6 +41,7 @@ export function readParams(search: string = window.location.search): UlitsaParam
   }
 
   const debug = q.get('debug') === '1'
+  const rain = q.get('rain') === '1'
 
-  return { seed, timeOfDay, freezeTime, debug }
+  return { seed, timeOfDay, freezeTime, debug, rain }
 }
