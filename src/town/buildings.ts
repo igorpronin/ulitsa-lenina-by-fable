@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Rand } from '../core/rng'
 import type { Lot, Rect, TownPlan } from './layout'
 import { GROUND_Y } from './surfaces'
@@ -13,8 +12,9 @@ import {
   stuccoTexture,
   zhbiTexture,
 } from '../gfx/walls'
-import { buildWindowsMesh, type Facing, type WindowSpot } from '../gfx/windows'
+import { buildWindowsMesh, type WindowSpot } from '../gfx/windows'
 import { addMacroWear } from '../gfx/macro'
+import { Emit, buildBuckets, tintGeometry, type UvConf } from './emit'
 
 /**
  * Building generator. Consumes plan lots and produces the whole built town
@@ -28,144 +28,7 @@ import { addMacroWear } from '../gfx/macro'
 
 const FLOOR_H = 2.8
 
-interface UvConf {
-  ox: number
-  oy: number
-  oz: number
-  ws: number
-  fh: number
-}
-
-function tintGeometry(geo: THREE.BufferGeometry, color: THREE.Color): void {
-  const count = geo.getAttribute('position').count
-  const arr = new Float32Array(count * 3)
-  for (let i = 0; i < count; i++) {
-    arr[i * 3] = color.r
-    arr[i * 3 + 1] = color.g
-    arr[i * 3 + 2] = color.b
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-}
-
-/** Facade-aligned UVs: one texture tile per (ws × fh) facade cell. */
-function remapWallUv(geo: THREE.BufferGeometry, conf: UvConf): void {
-  const pos = geo.getAttribute('position')
-  const nor = geo.getAttribute('normal')
-  const uv = geo.getAttribute('uv')
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    const ny = nor.getY(i)
-    const nx = nor.getX(i)
-    if (Math.abs(ny) > 0.5) {
-      uv.setXY(i, x / 2.5, z / 2.5)
-    } else if (Math.abs(nx) > 0.5) {
-      uv.setXY(i, (z - conf.oz) / conf.ws, (y - conf.oy) / conf.fh)
-    } else {
-      uv.setXY(i, (x - conf.ox) / conf.ws, (y - conf.oy) / conf.fh)
-    }
-  }
-}
-
 const WHITE = new THREE.Color(1, 1, 1)
-
-class Emit {
-  constructor(
-    private readonly buckets: Map<string, THREE.BufferGeometry[]>,
-    private readonly windows: WindowSpot[],
-    private readonly matrix: THREE.Matrix4,
-  ) {}
-
-  /** Add an already-positioned world-space geometry (fences etc.). */
-  pushRaw(bucket: string, geo: THREE.BufferGeometry): void {
-    if (!geo.getAttribute('color')) tintGeometry(geo, WHITE)
-    let arr = this.buckets.get(bucket)
-    if (!arr) {
-      arr = []
-      this.buckets.set(bucket, arr)
-    }
-    arr.push(geo)
-  }
-
-  boxWorld(bucket: string, w: number, h: number, d: number, cx: number, cy: number, cz: number, tint: THREE.Color = WHITE): void {
-    const geo = new THREE.BoxGeometry(w, h, d)
-    geo.translate(cx, cy, cz)
-    tintGeometry(geo, tint)
-    this.pushRaw(bucket, geo)
-  }
-
-  private push(bucket: string, geo: THREE.BufferGeometry, tint: THREE.Color, uv?: UvConf): void {
-    if (uv) remapWallUv(geo, uv)
-    tintGeometry(geo, tint)
-    geo.applyMatrix4(this.matrix)
-    this.pushRaw(bucket, geo)
-  }
-
-  box(
-    bucket: string,
-    w: number,
-    h: number,
-    d: number,
-    cx: number,
-    cy: number,
-    cz: number,
-    tint: THREE.Color = WHITE,
-    uv?: UvConf,
-  ): void {
-    const geo = new THREE.BoxGeometry(w, h, d)
-    geo.translate(cx, cy, cz)
-    this.push(bucket, geo, tint, uv ?? { ox: 0, oy: 0, oz: 0, ws: 2, fh: 2 })
-  }
-
-  cylinder(
-    bucket: string,
-    rTop: number,
-    rBottom: number,
-    h: number,
-    cx: number,
-    cy: number,
-    cz: number,
-    tint: THREE.Color = WHITE,
-    segments = 10,
-  ): void {
-    const geo = new THREE.CylinderGeometry(rTop, rBottom, h, segments)
-    geo.translate(cx, cy, cz)
-    this.push(bucket, geo, tint)
-  }
-
-  /** Ground-contact shadow blob. */
-  shadow(w: number, d: number, cx: number, cz: number): void {
-    const geo = new THREE.PlaneGeometry(w, d)
-    geo.rotateX(-Math.PI / 2)
-    geo.translate(cx, 0.025, cz)
-    this.push('contactShadow', geo, WHITE)
-  }
-
-  window(spot: WindowSpot): void {
-    const p = new THREE.Vector3(spot.x, spot.y, spot.z).applyMatrix4(this.matrix)
-    const n = facingVector(spot.facing).transformDirection(this.matrix)
-    this.windows.push({ ...spot, x: p.x, y: p.y, z: p.z, facing: snapFacing(n) })
-  }
-}
-
-function facingVector(f: Facing): THREE.Vector3 {
-  switch (f) {
-    case '+x':
-      return new THREE.Vector3(1, 0, 0)
-    case '-x':
-      return new THREE.Vector3(-1, 0, 0)
-    case '+z':
-      return new THREE.Vector3(0, 0, 1)
-    case '-z':
-      return new THREE.Vector3(0, 0, -1)
-  }
-}
-
-function snapFacing(v: THREE.Vector3): Facing {
-  if (Math.abs(v.x) > Math.abs(v.z)) return v.x > 0 ? '+x' : '-x'
-  return v.z > 0 ? '+z' : '-z'
-}
 
 // ---------------------------------------------------------------------------
 // shared facade helpers
@@ -301,7 +164,14 @@ function emitEntrances(e: Emit, r: Rand, o: FacadeOpts): Set<number> {
 const KHRUSH_TINTS = ['#d8d2c4', '#dbcfb2', '#c9d1c6', '#d6c6bb', '#d0d0cd']
 const BREZH_TINTS = ['#d5d3ca', '#cdd3d1', '#d9d0bd', '#d3cdc4']
 
-function buildKhrushchyovka(e: Emit, r: Rand, len: number, litFraction: number): void {
+/** What a builder reports back for banner/mosaic placement on blank gables. */
+interface BuiltInfo {
+  height: number
+  depth: number
+  clearGables: Array<'+x' | '-x'>
+}
+
+function buildKhrushchyovka(e: Emit, r: Rand, len: number, litFraction: number): BuiltInfo {
   const floors = r.pick([5, 5, 5, 4, 4, 3] as const)
   const fh = FLOOR_H
   const plinth = 0.55
@@ -339,7 +209,8 @@ function buildKhrushchyovka(e: Emit, r: Rand, len: number, litFraction: number):
   emitBalconies(e, r, opts, tint)
 
   // occasionally a pair of small gable windows per floor
-  if (r.chance(0.3)) {
+  const gableWindows = r.chance(0.3)
+  if (gableWindows) {
     for (let f = 0; f < floors; f++) {
       const y = plinth + f * fh + 1.65
       e.window({ x: -len / 2 - 0.02, y, z: 0, w: 0.9, h: 1.1, facing: '-x', lit: r.chance(litFraction * 0.6) ? 0.7 : 0, seed: r.float(0, 100), frameTone: opts.frameTone })
@@ -347,9 +218,10 @@ function buildKhrushchyovka(e: Emit, r: Rand, len: number, litFraction: number):
   }
 
   e.shadow(len + 4, depth + 4, 0, 0)
+  return { height: H, depth, clearGables: gableWindows ? ['+x'] : ['+x', '-x'] }
 }
 
-function buildBrezhnevka(e: Emit, r: Rand, len: number, litFraction: number): void {
+function buildBrezhnevka(e: Emit, r: Rand, len: number, litFraction: number): BuiltInfo {
   const floors = r.pick([9, 9, 8, 7] as const)
   const fh = FLOOR_H
   const plinth = 0.85
@@ -387,6 +259,7 @@ function buildBrezhnevka(e: Emit, r: Rand, len: number, litFraction: number): vo
   emitFacadeWindows(e, r, { ...opts, balconyCols: new Set() }, '+z')
   emitBalconies(e, r, opts, tint)
   e.shadow(len + 5, depth + 5, 0, 0)
+  return { height: H, depth, clearGables: ['+x', '-x'] }
 }
 
 function buildAdmin(e: Emit, r: Rand, len: number, litFraction: number): void {
@@ -569,9 +442,22 @@ interface SignRequest {
 // orchestration
 // ---------------------------------------------------------------------------
 
+/** A blank gable end where a banner or mosaic could hang. */
+export interface GableSpot {
+  x: number
+  y: number
+  z: number
+  /** outward normal, axis-aligned */
+  nx: number
+  nz: number
+  width: number
+  height: number
+}
+
 export interface BuildingsResult {
   group: THREE.Group
   colliders: Rect[]
+  gables: GableSpot[]
   stats: { buildings: number; archetypes: number; windows: number }
 }
 
@@ -588,6 +474,7 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
   const buckets = new Map<string, THREE.BufferGeometry[]>()
   const windows: WindowSpot[] = []
   const colliders: Rect[] = []
+  const gables: GableSpot[] = []
   const signRequests: Array<SignRequest & { matrix: THREE.Matrix4 }> = []
 
   // --- decide placements ---
@@ -729,12 +616,13 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
     const e = new Emit(buckets, windows, matrix)
 
     const signs: SignRequest[] = []
+    let info: BuiltInfo | null = null
     switch (p.kind) {
       case 'khrushchyovka':
-        buildKhrushchyovka(e, r, len, litFraction)
+        info = buildKhrushchyovka(e, r, len, litFraction)
         break
       case 'brezhnevka':
-        buildBrezhnevka(e, r, len, litFraction)
+        info = buildBrezhnevka(e, r, len, litFraction)
         break
       case 'admin':
         buildAdmin(e, r, len, litFraction)
@@ -750,6 +638,26 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
         break
     }
     for (const s of signs) signRequests.push({ ...s, matrix })
+
+    // blank gable ends — candidate spots for propaganda banners/mosaics
+    if (info) {
+      for (const side of info.clearGables) {
+        const sx = side === '+x' ? len / 2 : -len / 2
+        const p0 = new THREE.Vector3(sx, 0, 0).applyMatrix4(matrix)
+        const n = new THREE.Vector3(side === '+x' ? 1 : 0, 0, 0)
+        if (side === '-x') n.x = -1
+        n.transformDirection(matrix)
+        gables.push({
+          x: p0.x,
+          y: GROUND_Y,
+          z: p0.z,
+          nx: Math.round(n.x),
+          nz: Math.round(n.z),
+          width: info.depth - 1.5,
+          height: info.height,
+        })
+      }
+    }
 
     kindsSeen.add(p.kind)
     buildingCount++
@@ -818,16 +726,7 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
   addMacroWear(materials['wallRibbed'] as THREE.Material, { scale: 0.09, amount: 0.2 })
   addMacroWear(materials['wallStucco'] as THREE.Material, { scale: 0.11, amount: 0.26 })
 
-  for (const [name, geoms] of buckets) {
-    const merged = mergeGeometries(geoms)
-    if (!merged) continue
-    for (const g of geoms) g.dispose()
-    const mat = materials[name]
-    if (!mat) continue
-    const mesh = new THREE.Mesh(merged, mat)
-    if (name === 'contactShadow') mesh.renderOrder = 2
-    group.add(mesh)
-  }
+  buildBuckets(buckets, materials, group)
 
   // windows
   if (windows.length > 0) group.add(buildWindowsMesh(windows))
@@ -848,6 +747,7 @@ export function buildBuildings(plan: TownPlan, rand: Rand, litFraction: number):
   return {
     group,
     colliders,
+    gables,
     stats: { buildings: buildingCount, archetypes: kindsSeen.size + 1 /* + zhbi fences */, windows: windows.length },
   }
 }

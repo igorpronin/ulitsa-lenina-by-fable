@@ -164,9 +164,11 @@ async function main() {
       check('enough buildings', stats.buildings >= 25, `${stats.buildings} buildings`)
       check('≥6 archetypes', stats.archetypes >= 6, `${stats.archetypes} archetypes`)
       check('windows exist', stats.windows >= 1500, `${stats.windows} windows`)
+      check('≥15 prop types', stats.propTypes >= 15, `${stats.propTypes} prop types`)
+      check('props placed', stats.propCount >= 120, `${stats.propCount} props`)
 
       const shotsByBookmark = {}
-      for (const bm of ['lenin', 'square', 'courtyard', 'overhead']) {
+      for (const bm of ['lenin', 'square', 'statue', 'playground', 'courtyard', 'overhead']) {
         console.log(`\nBookmark "${bm}" (seed=1979):`)
         await poseBookmark(page, bm)
         const png = await shoot(page, `bm-${bm}-seed1979`)

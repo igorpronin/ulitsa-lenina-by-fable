@@ -51,10 +51,29 @@ open issues right below, then decisions and diagnosis log.
   (dump stats/bookmarks). QA now also checks buildings ≥25, archetypes ≥6,
   windows ≥1500, drawCalls ≤120, tris ≤2.5M, + 'courtyard' bookmark.
 
-**Next: Phase 4 — props & street furniture** (≥15 types: bus stop, benches,
-playground incl. rocket, lampposts, tel. poles + sagging wires, Doska
-Pochyota, propaganda banner/mosaic, bins, Zhiguli/Moskvich, pigeons, kiosks;
-+ Lenin statue on the square).
+**Phase 4 COMPLETE.** 22 prop types, 330 props; QA green.
+
+- `src/town/props.ts` + `src/gfx/propart.ts`. Types: lamppost, telephone
+  pole, sagging wires (catenary LineSegments w/ aSway attr for Phase-5 wind),
+  bench, urn, kiosk (СОЮЗПЕЧАТЬ/МОРОЖЕНОЕ/…), Zhiguli-ish parked car, Lenin
+  statue (faces street on the square), Doska Pochyota (canvas portraits),
+  propaganda banner (СЛАВА ТРУДУ etc.) + mosaic mural on blank gables (from
+  buildings.gables), bus stop (concrete + canopy), rocket, carousel, swing
+  (seat rods for phase-5 sway: buckets swingChain/swingSeat), sandbox +
+  mushroom, carpet rack (+carpet art), laundry poles + lines + cloth quads,
+  pipe fence, manholes, pigeons.
+- Placement from plan: lamps follow roads (both sides on Lenin), tel poles
+  opposite side w/ wires between (skip >60 m spans), playground in biggest
+  courtyard, square gets statue/honor board/benches/kiosk/pigeons, cars at
+  curbs of minor roads, laundry+carpet racks in courtyards.
+- Shared emit module `src/town/emit.ts` (refactored out of buildings.ts):
+  Emit class + buildBuckets + tintGeometry; buildings.ts exports GableSpot[].
+- Render load seed 1979: 53 draw calls, 127k tris (cap: 120 / 2.5M).
+- New bookmarks: 'statue', 'playground'. QA: propTypes ≥15, propCount ≥120.
+
+**Next: Phase 5 — vegetation + wind** (poplars/birches lining streets,
+courtyard grass, weeds in cracks, bushes; one wind system driving vegetation,
+wires (aSway ready), laundry cloth, swing seats).
 
 ## Open issues
 

@@ -8,6 +8,7 @@ import { makeGround } from './world/ground'
 import { generateTownPlan } from './town/layout'
 import { buildTownSurfaces, SIDEWALK_Y } from './town/surfaces'
 import { buildBuildings } from './town/buildings'
+import { buildProps } from './town/props'
 import { buildDebugView } from './town/debugview'
 import { installQAHooks, type CameraPose } from './qa/hooks'
 
@@ -118,6 +119,9 @@ function boot(): void {
   const buildings = buildBuildings(plan, root.fork('buildings'), litFraction)
   engine.scene.add(buildings.group)
 
+  const props = buildProps(plan, buildings, root.fork('props'))
+  engine.scene.add(props.group)
+
   // Overcast lighting: soft hemisphere fill + a weak, low, warm-grey sun.
   const hemi = new THREE.HemisphereLight('#c5c8c1', '#6e6a61', 2.1)
   engine.scene.add(hemi)
@@ -133,6 +137,11 @@ function boot(): void {
   engine.onUpdate((dt) => fly.update(dt))
 
   const bookmarks = composeBookmarks(plan)
+  // props points of interest → extra bookmarks
+  const pg = props.poi['playground']
+  if (pg) bookmarks['playground'] = { pos: [pg.x - 12, 1.9, pg.z + 9], target: [pg.x + 2, 1.2, pg.z - 2] }
+  const st = props.poi['statue']
+  if (st) bookmarks['statue'] = { pos: [st.x - 8, 1.75, st.z + 11], target: [st.x, 4, st.z] }
   const spawn = bookmarks['lenin']
   if (spawn) fly.setPose(spawn.pos, spawn.target)
 
@@ -163,6 +172,8 @@ function boot(): void {
       buildings: buildings.stats.buildings,
       archetypes: buildings.stats.archetypes,
       windows: buildings.stats.windows,
+      propTypes: props.stats.types,
+      propCount: props.stats.count,
     },
   })
 }
